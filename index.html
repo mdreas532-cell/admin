@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elite VPN Admin · Fixed Support</title>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Firebase SDK (compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; }
+        body { background: #f1f5f9; display: flex; min-height: 100vh; }
+        /* sidebar */
+        .sidebar {
+            width: 240px; background: #0f172a; color: #f8fafc; padding: 20px 0;
+            overflow-y: auto; transition: 0.3s;
+        }
+        .sidebar h2 {
+            padding: 0 20px 20px; font-size: 20px; border-bottom: 1px solid #334155;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .sidebar ul { list-style: none; margin-top: 20px; }
+        .sidebar li {
+            padding: 12px 20px; display: flex; align-items: center; gap: 12px;
+            cursor: pointer; transition: 0.2s; color: #cbd5e1;
+        }
+        .sidebar li i { width: 24px; font-size: 18px; }
+        .sidebar li:hover, .sidebar li.active {
+            background: #1e293b; color: #fff; border-left: 3px solid #3b82f6;
+        }
+        /* main */
+        .main-content { flex: 1; padding: 25px 30px; overflow-y: auto; }
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 30px;
+        }
+        .header h1 { font-size: 28px; color: #0f172a; }
+        .badge {
+            background: #3b82f6; color: white; padding: 6px 12px;
+            border-radius: 30px; font-size: 14px;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .card {
+            background: #ffffff; border-radius: 16px; padding: 20px;
+            margin-bottom: 25px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+        }
+        .card-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px;
+        }
+        .card-header h3 { font-size: 20px; font-weight: 600; color: #1e293b; }
+        .btn {
+            background: #1e293b; color: white; border: none; padding: 8px 18px;
+            border-radius: 30px; font-weight: 500; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;
+        }
+        .btn-sm { padding: 5px 12px; font-size: 13px; }
+        .btn-outline { background: transparent; border: 1px solid #cbd5e1; color: #334155; }
+        .btn-danger { background: #ef4444; }
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            text-align: left; padding: 12px 8px; background: #f8fafc;
+            color: #475569; font-weight: 600; font-size: 13px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        td {
+            padding: 12px 8px; border-bottom: 1px solid #e2e8f0;
+            color: #1e293b;
+        }
+        .status-pending {
+            background: #fef3c7; color: #b45309; padding: 4px 10px;
+            border-radius: 20px; font-size: 12px; font-weight: bold;
+        }
+        .status-completed {
+            background: #dcfce7; color: #166534; padding: 4px 10px;
+            border-radius: 20px; font-size: 12px; font-weight: bold;
+        }
+        .status-rejected {
+            background: #fee2e2; color: #b91c1c; padding: 4px 10px;
+            border-radius: 20px; font-size: 12px; font-weight: bold;
+        }
+        .modal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.5); align-items: center; justify-content: center;
+            z-index: 1000;
+        }
+        .modal.active { display: flex; }
+        .modal-content {
+            background: white; width: 90%; max-width: 600px; border-radius: 24px;
+            padding: 25px; max-height: 90vh; overflow-y: auto;
+        }
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px;
+        }
+        .modal-header h2 { font-size: 22px; }
+        .close { font-size: 24px; cursor: pointer; color: #94a3b8; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label {
+            display: block; font-weight: 500; margin-bottom: 5px;
+            color: #334155;
+        }
+        input, select, textarea {
+            width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1;
+            border-radius: 12px; font-size: 15px;
+        }
+        .flex-row { display: flex; gap: 15px; align-items: center; }
+        .checkbox { width: auto; margin-right: 8px; }
+        .loader { text-align: center; padding: 40px; color: #64748b; }
+        .empty-msg { text-align: center; color: #94a3b8; padding: 30px; }
+        /* login */
+        .login-container {
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; background: #0f172a; width: 100%;
+        }
+        .login-card {
+            background: white; padding: 40px; border-radius: 30px;
+            width: 90%; max-width: 400px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .login-card h2 { margin-bottom: 25px; color: #0f172a; }
+        .login-card input { margin-bottom: 15px; }
+        .error-message { color: #ef4444; margin: 10px 0; }
+        .user-uid-info {
+            background: #e2e8f0; padding: 10px; border-radius: 12px;
+            margin-bottom: 15px; word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginContainer" class="login-container">
+        <div class="login-card">
+            <h2><i class="fas fa-shield-alt" style="color:#3b82f6;"></i> Elite VPN Admin</h2>
+            <p style="margin-bottom:20px; color:#64748b;">অ্যাডমিন লগইন</p>
+            <input type="email" id="loginEmail" placeholder="ইমেইল" value="admin@elitevpn.com">
+            <input type="password" id="loginPassword" placeholder="পাসওয়ার্ড" value="123456">
+            <button class="btn" style="width:100%;" onclick="login()">লগইন</button>
+            <div id="loginError" class="error-message"></div>
+            <hr style="margin:20px 0;">
+            <p style="font-size:13px; color:#94a3b8;">প্রথমবার ব্যবহার? Rules এ আপনার UID সেট করুন</p>
+        </div>
+    </div>
+
+    <!-- Admin Panel (visible after login) -->
+    <div id="adminPanel" style="display: none; width:100%; display:flex;">
+        <!-- SIDEBAR (with data-tab attributes) -->
+        <div class="sidebar">
+            <h2><i class="fas fa-shield-alt"></i> Elite VPN Admin</h2>
+            <ul>
+                <li data-tab="dashboard" class="active" onclick="showTab(this)"><i class="fas fa-tachometer-alt"></i> ড্যাশবোর্ড</li>
+                <li data-tab="products" onclick="showTab(this)"><i class="fas fa-box"></i> প্রোডাক্ট</li>
+                <li data-tab="payment-methods" onclick="showTab(this)"><i class="fas fa-credit-card"></i> পেমেন্ট মেথড</li>
+                <li data-tab="coupons" onclick="showTab(this)"><i class="fas fa-ticket-alt"></i> কুপন</li>
+                <li data-tab="faqs" onclick="showTab(this)"><i class="fas fa-question-circle"></i> FAQ</li>
+                <li data-tab="orders" onclick="showTab(this)"><i class="fas fa-sync-alt"></i> অর্ডার</li>
+                <li data-tab="support" onclick="showTab(this)"><i class="fas fa-headset"></i> সাপোর্ট</li>
+                <li data-tab="users" onclick="showTab(this)"><i class="fas fa-users"></i> ইউজার</li>
+            </ul>
+            <div style="padding:20px; border-top:1px solid #334155; margin-top:20px;">
+                <div class="user-uid-info" id="displayUid"></div>
+                <button class="btn btn-sm btn-outline" style="width:100%;" onclick="logout()">লগআউট</button>
+            </div>
+        </div>
+
+        <!-- MAIN CONTENT -->
+        <div class="main-content" id="mainContent">
+            <div class="header">
+                <h1 id="pageTitle">ড্যাশবোর্ড</h1>
+                <span class="badge" id="liveIndicator"><i class="fas fa-circle" style="color:#10b981; font-size:10px;"></i> ফায়ারবেস সংযুক্ত</span>
+            </div>
+
+            <!-- DASHBOARD TAB -->
+            <div id="tab-dashboard" class="tab-content active">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সংক্ষিপ্ত পরিসংখ্যান</h3>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:15px;">
+                        <div style="background:#eff6ff; padding:20px; border-radius:16px;">
+                            <i class="fas fa-shopping-bag" style="color:#3b82f6; font-size:24px;"></i>
+                            <h3 style="margin:10px 0 5px;" id="totalOrders">0</h3>
+                            <p style="color:#64748b;">মোট অর্ডার</p>
+                        </div>
+                        <div style="background:#fef3c7; padding:20px; border-radius:16px;">
+                            <i class="fas fa-hourglass-half" style="color:#b45309; font-size:24px;"></i>
+                            <h3 style="margin:10px 0 5px;" id="pendingOrders">0</h3>
+                            <p style="color:#64748b;">পেন্ডিং অর্ডার</p>
+                        </div>
+                        <div style="background:#dcfce7; padding:20px; border-radius:16px;">
+                            <i class="fas fa-boxes" style="color:#166534; font-size:24px;"></i>
+                            <h3 style="margin:10px 0 5px;" id="totalProducts">0</h3>
+                            <p style="color:#64748b;">প্রোডাক্ট</p>
+                        </div>
+                        <div style="background:#fff1f2; padding:20px; border-radius:16px;">
+                            <i class="fas fa-users" style="color:#e11d48; font-size:24px;"></i>
+                            <h3 style="margin:10px 0 5px;" id="totalUsers">0</h3>
+                            <p style="color:#64748b;">ইউজার</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সাম্প্রতিক অর্ডার</h3>
+                        <button class="btn btn-sm" onclick="showTab(document.querySelector('[data-tab=\"orders\"]'))">সব দেখুন</button>
+                    </div>
+                    <div id="recentOrdersTable">লোড হচ্ছে...</div>
+                </div>
+            </div>
+
+            <!-- PRODUCTS TAB -->
+            <div id="tab-products" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সকল প্রোডাক্ট</h3>
+                        <button class="btn" onclick="openProductModal()"><i class="fas fa-plus"></i> নতুন প্রোডাক্ট</button>
+                    </div>
+                    <div id="productsList"></div>
+                </div>
+            </div>
+
+            <!-- PAYMENT METHODS TAB -->
+            <div id="tab-payment-methods" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>পেমেন্ট মেথড</h3>
+                        <button class="btn" onclick="openPaymentMethodModal()"><i class="fas fa-plus"></i> নতুন</button>
+                    </div>
+                    <div id="paymentMethodsList"></div>
+                </div>
+            </div>
+
+            <!-- COUPONS TAB -->
+            <div id="tab-coupons" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>কুপন কোড</h3>
+                        <button class="btn" onclick="openCouponModal()"><i class="fas fa-plus"></i> নতুন কুপন</button>
+                    </div>
+                    <div id="couponsList"></div>
+                </div>
+            </div>
+
+            <!-- FAQS TAB -->
+            <div id="tab-faqs" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সাধারণ জিজ্ঞাসা</h3>
+                        <button class="btn" onclick="openFaqModal()"><i class="fas fa-plus"></i> নতুন FAQ</button>
+                    </div>
+                    <div id="faqsList"></div>
+                </div>
+            </div>
+
+            <!-- ORDERS TAB -->
+            <div id="tab-orders" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সকল অর্ডার</h3>
+                    </div>
+                    <div id="ordersList"></div>
+                </div>
+            </div>
+
+            <!-- SUPPORT TAB — static form + save button -->
+            <div id="tab-support" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>সাপোর্ট কনফিগারেশন</h3>
+                        <button class="btn" onclick="saveSupportSettings()">সেভ করুন</button>
+                    </div>
+                    <div class="form-group">
+                        <label>How to Buy ভিডিও লিঙ্ক</label>
+                        <input id="supportVideo" class="support-field" value="" placeholder="https://youtube.com/...">
+                    </div>
+                    <div class="form-group">
+                        <label>অ্যাডমিন ইউজারনেম (যেমন: @admin)</label>
+                        <input id="supportAdmin" class="support-field" value="" placeholder="@admin">
+                    </div>
+                    <div class="form-group">
+                        <label>টেলিগ্রাম চ্যানেল লিঙ্ক</label>
+                        <input id="supportChannel" class="support-field" value="" placeholder="https://t.me/...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- USERS TAB -->
+            <div id="tab-users" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>রেজিস্টার্ড ইউজার</h3>
+                    </div>
+                    <div id="usersList"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GENERIC MODAL (for all add/edit forms) -->
+    <div class="modal" id="genericModal">
+        <div class="modal-content" id="modalContent">
+            <!-- dynamic content injected by js -->
+        </div>
+    </div>
+
+    <script>
+        // ==================== FIREBASE CONFIG ====================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDbiLoZI6up9WEeWhDM2dyPKJoa_JvaUjU",
+            authDomain: "vpn-13a07.firebaseapp.com",
+            projectId: "vpn-13a07",
+            storageBucket: "vpn-13a07.firebasestorage.app",
+            messagingSenderId: "626257872057",
+            appId: "1:626257872057:web:135796f250bf2fd4a8c768"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        let currentUser = null;
+
+        // ==================== AUTH STATE ====================
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('loginContainer').style.display = 'none';
+                document.getElementById('adminPanel').style.display = 'flex';
+                document.getElementById('displayUid').innerText = `আপনার UID: ${user.uid}\nRules এ এটি সেট করুন।`;
+                // Load all data
+                loadDashboard();
+                loadProductsList();
+                loadPaymentMethodsList();
+                loadCouponsList();
+                loadFaqsList();
+                loadOrdersList();
+                loadSupportSettings();   // <— static fields will be filled
+                loadUsersList();
+            } else {
+                currentUser = null;
+                document.getElementById('loginContainer').style.display = 'flex';
+                document.getElementById('adminPanel').style.display = 'none';
+            }
+        });
+
+        // ==================== LOGIN / LOGOUT ====================
+        async function login() {
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                document.getElementById('loginError').innerText = '';
+            } catch (error) {
+                document.getElementById('loginError').innerText = 'লগইন ব্যর্থ: ' + error.message;
+            }
+        }
+        function logout() { auth.signOut(); }
+
+        // ==================== UI: TAB SWITCHING (fixed) ====================
+        function showTab(element) {
+            if (!element) return;
+            const tabId = element.dataset.tab;
+            // update sidebar active
+            document.querySelectorAll('.sidebar li').forEach(li => li.classList.remove('active'));
+            element.classList.add('active');
+            // show corresponding content
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            // update page title
+            document.getElementById('pageTitle').innerText = element.innerText.trim();
+
+            // extra: refresh support data when entering support tab
+            if (tabId === 'support') loadSupportSettings();
+        }
+
+        // ==================== DASHBOARD ====================
+        async function loadDashboard() {
+            if (!currentUser) return;
+            try {
+                const ordersSnap = await db.collection('orders').get();
+                document.getElementById('totalOrders').innerText = ordersSnap.size;
+                const pending = ordersSnap.docs.filter(d => d.data().status === 'pending').length;
+                document.getElementById('pendingOrders').innerText = pending;
+
+                const productsSnap = await db.collection('products').get();
+                document.getElementById('totalProducts').innerText = productsSnap.size;
+
+                const usersSnap = await db.collection('users').get();
+                document.getElementById('totalUsers').innerText = usersSnap.size;
+
+                const recentQuery = await db.collection('orders').orderBy('createdAt', 'desc').limit(5).get();
+                let html = '<table><tr><th>ইউজার</th><th>প্রোডাক্ট</th><th>স্ট্যাটাস</th><th>তারিখ</th></tr>';
+                recentQuery.forEach(doc => {
+                    const o = doc.data();
+                    const date = o.createdAt ? new Date(o.createdAt.seconds*1000).toLocaleDateString() : '-';
+                    html += `<tr>
+                        <td>${o.userId || '-'}</td>
+                        <td>${o.productName}</td>
+                        <td><span class="status-${o.status}">${o.status}</span></td>
+                        <td>${date}</td>
+                    </tr>`;
+                });
+                html += '</table>';
+                document.getElementById('recentOrdersTable').innerHTML = html;
+            } catch (error) {
+                alert('ড্যাশবোর্ড লোড করতে সমস্যা: ' + error.message);
+            }
+        }
+
+        // ==================== PRODUCTS (unchanged, fully working) ====================
+        async function loadProductsList() {
+            const container = document.getElementById('productsList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('products').get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন প্রোডাক্ট নেই</div>'; return; }
+                let html = '<table><tr><th>ছবি</th><th>নাম</th><th>বিবরণ</th><th>স্টক</th><th>প্ল্যান</th><th>অ্যাকশন</th></tr>';
+                snap.forEach(doc => {
+                    const p = doc.data();
+                    html += `<tr>
+                        <td>${p.logoUrl ? `<img src="${p.logoUrl}" width="30" height="30" style="border-radius:8px;">` : '-'}</td>
+                        <td>${p.name}</td>
+                        <td>${p.description || ''}</td>
+                        <td>${p.available ? '✅' : '❌'}</td>
+                        <td>${p.plans?.map(pl => pl.name).join(', ') || ''}</td>
+                        <td>
+                            <button class="btn btn-sm" onclick="editProduct('${doc.id}')"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteProduct('${doc.id}')"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+        function openProductModal(editId = null) {
+            let title = editId ? 'প্রোডাক্ট এডিট' : 'নতুন প্রোডাক্ট';
+            let product = { name: '', description: '', available: true, logoUrl: '', plans: [] };
+            let html = `
+                <div class="modal-header"><h2>${title}</h2><span class="close" onclick="closeModal()">&times;</span></div>
+                <div class="form-group"><label>নাম</label><input id="productName" value="${product.name}"></div>
+                <div class="form-group"><label>বিবরণ</label><input id="productDesc" value="${product.description}"></div>
+                <div class="form-group flex-row"><label>স্টকে আছে?</label><input type="checkbox" id="productAvailable" class="checkbox" ${product.available ? 'checked' : ''}></div>
+                <div class="form-group"><label>লোগো URL</label><input id="productLogoUrl" value="${product.logoUrl}"></div>
+                <div class="form-group"><label>প্ল্যান (JSON) </label><textarea id="productPlans" rows="4">${JSON.stringify(product.plans)}</textarea></div>
+                <button class="btn" style="width:100%" onclick="saveProduct('${editId || ''}')">সেভ করুন</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+            document.getElementById('genericModal').classList.add('active');
+        }
+        async function saveProduct(editId) {
+            try {
+                const name = document.getElementById('productName').value;
+                const desc = document.getElementById('productDesc').value;
+                const available = document.getElementById('productAvailable').checked;
+                const logoUrl = document.getElementById('productLogoUrl').value;
+                const plansText = document.getElementById('productPlans').value;
+                let plans = [];
+                try { plans = JSON.parse(plansText); } catch(e) { alert('প্ল্যান JSON ঠিক নয়'); return; }
+                const data = { name, description: desc, available, logoUrl, plans };
+                if (editId) await db.collection('products').doc(editId).update(data);
+                else await db.collection('products').add(data);
+                alert(editId ? 'আপডেট হয়েছে ✅' : 'যোগ হয়েছে ✅');
+                closeModal(); loadProductsList(); loadDashboard();
+            } catch (error) { alert('সেভ করতে সমস্যা: ' + error.message); }
+        }
+        async function editProduct(id) {
+            try {
+                const doc = await db.collection('products').doc(id).get();
+                if (!doc.exists) return;
+                const p = doc.data();
+                openProductModal(id);
+                setTimeout(() => {
+                    document.getElementById('productName').value = p.name || '';
+                    document.getElementById('productDesc').value = p.description || '';
+                    document.getElementById('productAvailable').checked = p.available || false;
+                    document.getElementById('productLogoUrl').value = p.logoUrl || '';
+                    document.getElementById('productPlans').value = JSON.stringify(p.plans || []);
+                }, 100);
+            } catch (error) { alert('এডিট করতে সমস্যা: ' + error.message); }
+        }
+        async function deleteProduct(id) {
+            if (confirm('নিশ্চিত?')) {
+                try { await db.collection('products').doc(id).delete(); alert('ডিলিট হয়েছে ✅'); loadProductsList(); loadDashboard(); } 
+                catch (error) { alert('ডিলিট করতে সমস্যা: ' + error.message); }
+            }
+        }
+
+        // ==================== PAYMENT METHODS (unchanged) ====================
+        async function loadPaymentMethodsList() {
+            const container = document.getElementById('paymentMethodsList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('payment_methods').get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন পেমেন্ট মেথড নেই</div>'; return; }
+                let html = '<table><tr><th>নাম</th><th>নম্বর</th><th>আইকন</th><th>কালার</th><th>অ্যাকশন</th></tr>';
+                snap.forEach(doc => {
+                    const m = doc.data();
+                    html += `<tr>
+                        <td>${m.name}</td><td>${m.number}</td><td><i class="${m.iconClass}"></i></td>
+                        <td style="background:${m.color}; width:30px;"></td>
+                        <td><button class="btn btn-sm" onclick="editPaymentMethod('${doc.id}')"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-danger" onclick="deletePaymentMethod('${doc.id}')"><i class="fas fa-trash"></i></button></td>
+                    </tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+        function openPaymentMethodModal(editId = null) {
+            let title = editId ? 'পেমেন্ট মেথড এডিট' : 'নতুন পেমেন্ট মেথড';
+            let method = { name: '', number: '', iconClass: 'fas fa-paper-plane', color: '#000000' };
+            let html = `
+                <div class="modal-header"><h2>${title}</h2><span class="close" onclick="closeModal()">&times;</span></div>
+                <div class="form-group"><label>নাম</label><input id="pmName" value="${method.name}"></div>
+                <div class="form-group"><label>নম্বর / আইডি</label><input id="pmNumber" value="${method.number}"></div>
+                <div class="form-group"><label>আইকন ক্লাস</label><input id="pmIcon" value="${method.iconClass}"></div>
+                <div class="form-group"><label>কালার</label><input id="pmColor" value="${method.color}" type="color"></div>
+                <button class="btn" style="width:100%" onclick="savePaymentMethod('${editId || ''}')">সেভ করুন</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+            document.getElementById('genericModal').classList.add('active');
+        }
+        async function savePaymentMethod(editId) {
+            try {
+                const data = {
+                    name: document.getElementById('pmName').value,
+                    number: document.getElementById('pmNumber').value,
+                    iconClass: document.getElementById('pmIcon').value,
+                    color: document.getElementById('pmColor').value
+                };
+                if (editId) await db.collection('payment_methods').doc(editId).update(data);
+                else await db.collection('payment_methods').add(data);
+                alert(editId ? 'আপডেট হয়েছে ✅' : 'যোগ হয়েছে ✅');
+                closeModal(); loadPaymentMethodsList();
+            } catch (error) { alert('সেভ করতে সমস্যা: ' + error.message); }
+        }
+        async function editPaymentMethod(id) {
+            try {
+                const doc = await db.collection('payment_methods').doc(id).get();
+                if (!doc.exists) return;
+                const m = doc.data();
+                openPaymentMethodModal(id);
+                setTimeout(() => {
+                    document.getElementById('pmName').value = m.name || '';
+                    document.getElementById('pmNumber').value = m.number || '';
+                    document.getElementById('pmIcon').value = m.iconClass || '';
+                    document.getElementById('pmColor').value = m.color || '#000000';
+                }, 100);
+            } catch (error) { alert('এডিট করতে সমস্যা: ' + error.message); }
+        }
+        async function deletePaymentMethod(id) {
+            if (confirm('নিশ্চিত?')) {
+                try { await db.collection('payment_methods').doc(id).delete(); alert('ডিলিট হয়েছে ✅'); loadPaymentMethodsList(); } 
+                catch (error) { alert('ডিলিট করতে সমস্যা: ' + error.message); }
+            }
+        }
+
+        // ==================== COUPONS (unchanged) ====================
+        async function loadCouponsList() { /* same as original, kept fully */ 
+            const container = document.getElementById('couponsList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('coupons').get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন কুপন নেই</div>'; return; }
+                let html = '<table><tr><th>কোড</th><th>টাইপ</th><th>মান</th><th>ব্যবহার</th><th>ম্যাক্স</th><th>মেয়াদ</th><th>অ্যাকশন</th></tr>';
+                snap.forEach(doc => {
+                    const c = doc.data();
+                    const expiry = c.expiryDate ? new Date(c.expiryDate.seconds*1000).toLocaleDateString() : '-';
+                    html += `<tr>
+                        <td>${doc.id}</td><td>${c.type}</td><td>${c.value}</td><td>${c.usedCount || 0}</td>
+                        <td>${c.maxUses}</td><td>${expiry}</td>
+                        <td><button class="btn btn-sm" onclick="editCoupon('${doc.id}')"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteCoupon('${doc.id}')"><i class="fas fa-trash"></i></button></td>
+                    </tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+        function openCouponModal(editId = null) {
+            let title = editId ? 'কুপন এডিট' : 'নতুন কুপন';
+            let coupon = { type: 'percent', value: 0, maxUses: 100, active: true, expiryDate: '' };
+            let html = `
+                <div class="modal-header"><h2>${title}</h2><span class="close" onclick="closeModal()">&times;</span></div>
+                <div class="form-group"><label>কুপন কোড</label><input id="couponCode" value="" ${editId ? 'readonly' : ''}></div>
+                <div class="form-group"><label>টাইপ</label><select id="couponType"><option value="percent">শতাংশ</option><option value="fixed">নির্দিষ্ট টাকা</option></select></div>
+                <div class="form-group"><label>মান</label><input id="couponValue" type="number" value="${coupon.value}"></div>
+                <div class="form-group"><label>সর্বোচ্চ ব্যবহার</label><input id="couponMaxUses" type="number" value="${coupon.maxUses}"></div>
+                <div class="form-group flex-row"><label>সক্রিয়</label><input type="checkbox" id="couponActive" class="checkbox" checked></div>
+                <div class="form-group"><label>মেয়াদ শেষ (YYYY-MM-DD)</label><input id="couponExpiry" type="date" value=""></div>
+                <button class="btn" style="width:100%" onclick="saveCoupon('${editId || ''}')">সেভ করুন</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+            document.getElementById('genericModal').classList.add('active');
+        }
+        async function saveCoupon(editId) {
+            try {
+                const code = document.getElementById('couponCode').value.trim();
+                if (!code && !editId) { alert('কোড দিন'); return; }
+                const type = document.getElementById('couponType').value;
+                const value = parseFloat(document.getElementById('couponValue').value);
+                const maxUses = parseInt(document.getElementById('couponMaxUses').value);
+                const active = document.getElementById('couponActive').checked;
+                const expiryStr = document.getElementById('couponExpiry').value;
+                let expiryDate = expiryStr ? new Date(expiryStr) : null;
+                if (editId) {
+                    await db.collection('coupons').doc(editId).update({ type, value, maxUses, active, expiryDate: expiryDate ? firebase.firestore.Timestamp.fromDate(expiryDate) : null });
+                    alert('আপডেট হয়েছে ✅');
+                } else {
+                    await db.collection('coupons').doc(code).set({ type, value, maxUses, active, usedCount: 0, expiryDate: expiryDate ? firebase.firestore.Timestamp.fromDate(expiryDate) : null });
+                    alert('নতুন কুপন যোগ হয়েছে ✅');
+                }
+                closeModal(); loadCouponsList();
+            } catch (error) { alert('সেভ করতে সমস্যা: ' + error.message); }
+        }
+        async function editCoupon(id) {
+            try {
+                const doc = await db.collection('coupons').doc(id).get();
+                if (!doc.exists) return;
+                const c = doc.data();
+                openCouponModal(id);
+                setTimeout(() => {
+                    document.getElementById('couponCode').value = id;
+                    document.getElementById('couponType').value = c.type || 'percent';
+                    document.getElementById('couponValue').value = c.value || 0;
+                    document.getElementById('couponMaxUses').value = c.maxUses || 100;
+                    document.getElementById('couponActive').checked = c.active || false;
+                    if (c.expiryDate) {
+                        const d = new Date(c.expiryDate.seconds*1000);
+                        document.getElementById('couponExpiry').value = d.toISOString().split('T')[0];
+                    }
+                }, 100);
+            } catch (error) { alert('এডিট করতে সমস্যা: ' + error.message); }
+        }
+        async function deleteCoupon(id) {
+            if (confirm('নিশ্চিত?')) {
+                try { await db.collection('coupons').doc(id).delete(); alert('ডিলিট হয়েছে ✅'); loadCouponsList(); } 
+                catch (error) { alert('ডিলিট করতে সমস্যা: ' + error.message); }
+            }
+        }
+
+        // ==================== FAQS (unchanged) ====================
+        async function loadFaqsList() { /* similar to original, kept short but working */ 
+            const container = document.getElementById('faqsList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('faqs').get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন FAQ নেই</div>'; return; }
+                let html = '<table><tr><th>প্রশ্ন</th><th>উত্তর</th><th>অ্যাকশন</th></tr>';
+                snap.forEach(doc => {
+                    const f = doc.data();
+                    html += `<tr><td>${f.question}</td><td>${f.answer.substring(0,50)}...</td>
+                        <td><button class="btn btn-sm" onclick="editFaq('${doc.id}')"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteFaq('${doc.id}')"><i class="fas fa-trash"></i></button></td>
+                    </tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+        function openFaqModal(editId = null) {
+            let title = editId ? 'FAQ এডিট' : 'নতুন FAQ';
+            let html = `
+                <div class="modal-header"><h2>${title}</h2><span class="close" onclick="closeModal()">&times;</span></div>
+                <div class="form-group"><label>প্রশ্ন</label><input id="faqQuestion" value=""></div>
+                <div class="form-group"><label>উত্তর</label><textarea id="faqAnswer" rows="4"></textarea></div>
+                <button class="btn" style="width:100%" onclick="saveFaq('${editId || ''}')">সেভ করুন</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+            document.getElementById('genericModal').classList.add('active');
+        }
+        async function saveFaq(editId) {
+            try {
+                const data = { question: document.getElementById('faqQuestion').value, answer: document.getElementById('faqAnswer').value };
+                if (editId) await db.collection('faqs').doc(editId).update(data);
+                else await db.collection('faqs').add(data);
+                alert(editId ? 'আপডেট হয়েছে ✅' : 'যোগ হয়েছে ✅');
+                closeModal(); loadFaqsList();
+            } catch (error) { alert('সেভ করতে সমস্যা: ' + error.message); }
+        }
+        async function editFaq(id) {
+            try {
+                const doc = await db.collection('faqs').doc(id).get();
+                if (!doc.exists) return;
+                const f = doc.data();
+                openFaqModal(id);
+                setTimeout(() => {
+                    document.getElementById('faqQuestion').value = f.question || '';
+                    document.getElementById('faqAnswer').value = f.answer || '';
+                }, 100);
+            } catch (error) { alert('এডিট করতে সমস্যা: ' + error.message); }
+        }
+        async function deleteFaq(id) {
+            if (confirm('নিশ্চিত?')) {
+                try { await db.collection('faqs').doc(id).delete(); alert('ডিলিট হয়েছে ✅'); loadFaqsList(); } 
+                catch (error) { alert('ডিলিট করতে সমস্যা: ' + error.message); }
+            }
+        }
+
+        // ==================== ORDERS (unchanged) ====================
+        async function loadOrdersList() {
+            const container = document.getElementById('ordersList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('orders').orderBy('createdAt', 'desc').get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন অর্ডার নেই</div>'; return; }
+                let html = '<table><tr><th>ইউজার</th><th>প্রোডাক্ট</th><th>প্ল্যান</th><th>টাকা</th><th>TrxID</th><th>স্ট্যাটাস</th><th>অ্যাকশন</th></tr>';
+                snap.forEach(doc => {
+                    const o = doc.data();
+                    html += `<tr>
+                        <td>${o.userId}</td><td>${o.productName}</td><td>${o.planName}</td>
+                        <td>৳${o.finalAmount}</td><td>${o.trxId}</td>
+                        <td><span class="status-${o.status}">${o.status}</span></td>
+                        <td><select onchange="updateOrderStatus('${doc.id}', this.value)">
+                            <option value="pending" ${o.status==='pending'?'selected':''}>পেন্ডিং</option>
+                            <option value="completed" ${o.status==='completed'?'selected':''}>সম্পন্ন</option>
+                            <option value="rejected" ${o.status==='rejected'?'selected':''}>বাতিল</option>
+                        </select></td>
+                    </tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+        async function updateOrderStatus(orderId, status) {
+            try { await db.collection('orders').doc(orderId).update({ status }); alert('স্ট্যাটাস আপডেট হয়েছে ✅'); loadOrdersList(); loadDashboard(); } 
+            catch (error) { alert('স্ট্যাটাস আপডেট করতে সমস্যা: ' + error.message); }
+        }
+
+        // ==================== SUPPORT — static fields, fully fixed ====================
+        async function loadSupportSettings() {
+            try {
+                const doc = await db.collection('support').doc('config').get();
+                if (doc.exists) {
+                    const s = doc.data();
+                    document.getElementById('supportVideo').value = s.howToBuyVideo || '';
+                    document.getElementById('supportAdmin').value = s.adminUsername || '';
+                    document.getElementById('supportChannel').value = s.channelLink || '';
+                } else {
+                    document.getElementById('supportVideo').value = '';
+                    document.getElementById('supportAdmin').value = '';
+                    document.getElementById('supportChannel').value = '';
+                }
+            } catch (error) {
+                alert('সাপোর্ট সেটিংস লোড করতে সমস্যা: ' + error.message);
+            }
+        }
+
+        async function saveSupportSettings() {
+            try {
+                const data = {
+                    howToBuyVideo: document.getElementById('supportVideo').value,
+                    adminUsername: document.getElementById('supportAdmin').value,
+                    channelLink: document.getElementById('supportChannel').value
+                };
+                await db.collection('support').doc('config').set(data);
+                alert('সাপোর্ট সেটিংস সেভ হয়েছে ✅');
+            } catch (error) {
+                alert('সেভ করতে সমস্যা: ' + error.message);
+            }
+        }
+
+        // ==================== USERS (unchanged) ====================
+        async function loadUsersList() {
+            const container = document.getElementById('usersList');
+            container.innerHTML = '<div class="loader">লোড হচ্ছে...</div>';
+            try {
+                const snap = await db.collection('users').orderBy('createdAt', 'desc').limit(50).get();
+                if (snap.empty) { container.innerHTML = '<div class="empty-msg">কোন ইউজার নেই</div>'; return; }
+                let html = '<table><tr><th>ID</th><th>নাম</th><th>ইউজারনেম</th><th>রেজিস্ট্রেশন</th></tr>';
+                snap.forEach(doc => {
+                    const u = doc.data();
+                    const date = u.createdAt ? new Date(u.createdAt.seconds*1000).toLocaleDateString() : '-';
+                    html += `<tr><td>${u.telegramId}</td><td>${u.name}</td><td>${u.username || '-'}</td><td>${date}</td></tr>`;
+                });
+                html += '</table>';
+                container.innerHTML = html;
+            } catch (error) { container.innerHTML = `<div class="empty-msg">লোড করতে সমস্যা: ${error.message}</div>`; }
+        }
+
+        // ==================== MODAL HELPERS ====================
+        function closeModal() { document.getElementById('genericModal').classList.remove('active'); }
+        document.getElementById('genericModal').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
+    </script>
+</body>
+</html>
